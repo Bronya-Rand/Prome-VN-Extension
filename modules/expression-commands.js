@@ -1,3 +1,4 @@
+import { getRequestHeaders } from "../../../../../script.js";
 import { extension_settings, getContext } from "../../../../extensions.js";
 import { user_avatar } from "../../../../personas.js";
 import { SlashCommand } from "../../../../slash-commands/SlashCommand.js";
@@ -18,42 +19,49 @@ import {
 import { updateStageLayers } from "../core/stage.js";
 import { getSpriteList, isGroupChat } from "../utils.js";
 
-function resolveActor(context, target, settings) {
-	const inGroup = context.groupId != null;
-	const currentCharacter = context.characters[context.characterId];
+function getChatActors(context, settings) {
 	const group = context.groups.find((entry) => entry.id === context.groupId);
-	const characters = inGroup
-		? (group?.members ?? []).map((avatar) =>
-				context.characters.find((character) => character.avatar === avatar),
-			)
-		: [currentCharacter];
+	const characters =
+		context.groupId != null
+			? (group?.members ?? []).map((avatar) =>
+					context.characters.find((character) => character.avatar === avatar),
+				)
+			: [context.characters[context.characterId]];
 	const actors = characters.filter(Boolean).map(({ name, avatar }) => ({
 		id: `character:${avatar}`,
 		avatar,
 		name,
 		defaultFolder: name,
 	}));
-	const persona = user_avatar
-		? {
-				id: `persona:${user_avatar}`,
-				avatar: user_avatar,
-				name: context.name1,
-				defaultFolder: settings.userSprite,
-			}
-		: null;
-	if (persona) actors.push(persona);
+	if (user_avatar) {
+		actors.push({
+			id: `persona:${user_avatar}`,
+			avatar: user_avatar,
+			name: context.name1,
+			defaultFolder: settings.userSprite,
+		});
+	}
+	return actors;
+}
 
+function resolveActor(context, target, settings) {
+	const actors = getChatActors(context, settings);
 	const name = target?.trim();
 	if (!name) {
-		if (!inGroup && currentCharacter) return actors[0];
+		if (context.groupId == null && context.characters[context.characterId]) {
+			return actors[0];
+		}
 		toastr.warning(
 			"Choose an actor by name or ID with actor= in a group chat.",
 		);
 		return null;
 	}
-	const exact = actors.find((actor) => actor.id === name);
+	const id =
+		name.toLowerCase() === "persona" && user_avatar
+			? `persona:${user_avatar}`
+			: name;
+	const exact = actors.find((actor) => actor.id === id);
 	if (exact) return exact;
-	if (name.toLowerCase() === "persona" && persona) return persona;
 	const matches = actors.filter(
 		(actor) =>
 			actor.avatar === name || actor.name?.toLowerCase() === name.toLowerCase(),
@@ -137,7 +145,101 @@ function setCostume({ actor }, requested) {
 	return resolveSpriteFolder(target.id, target.defaultFolder, settings);
 }
 
+async function listGlobalBackgrounds() {
+	try {
+		const response = await fetch("/api/backgrounds/all", {
+			method: "POST",
+			headers: getRequestHeaders(),
+			body: JSON.stringify({}),
+		});
+		if (!response.ok) throw new Error(`HTTP ${response.status}`);
+		const { images } = await response.json();
+		return [
+			...new Set(
+				images
+					.map((image) => (typeof image === "string" ? image : image?.filename))
+					.filter((name) => typeof name === "string" && name),
+			),
+		];
+	} catch (error) {
+		console.warn(
+			`[${extensionName}] Could not list global backgrounds:`,
+			error,
+		);
+		return [];
+	}
+}
+
+async function listAssets() {
+	const context = getContext();
+	const chatId = context.getCurrentChatId();
+	const settings = extension_settings[extensionName];
+	const actors = chatId ? getChatActors(context, settings) : [];
+	const chatBackgrounds = context.chatMetadata?.chat_backgrounds;
+	const chat =
+		chatId && Array.isArray(chatBackgrounds)
+			? [
+					...new Set(
+						chatBackgrounds.filter((path) => typeof path === "string" && path),
+					),
+				]
+			: [];
+	const [entries, global] = await Promise.all([
+		Promise.all(
+			actors.map(async ({ id, name, defaultFolder }) => {
+				const folder = resolveSpriteFolder(id, defaultFolder, settings);
+				const { sprites, err } = await getSpriteList(folder);
+				if (err) {
+					console.warn(
+						`[${extensionName}] Could not list sprites for ${id}:`,
+						err,
+					);
+				}
+				const labels = [
+					...new Set(
+						sprites
+							.map((sprite) => sprite.label)
+							.filter(
+								(label) =>
+									label &&
+									!settings.removedCustomExpressions?.includes(
+										label.toLowerCase(),
+									),
+							),
+					),
+				];
+				return [id, { name, folder, labels }];
+			}),
+		),
+		listGlobalBackgrounds(),
+	]);
+	const current = getContext();
+	if (
+		current.getCurrentChatId() !== chatId ||
+		current.groupId !== context.groupId ||
+		current.characterId !== context.characterId
+	) {
+		return "";
+	}
+	return JSON.stringify({
+		expressions: Object.fromEntries(entries),
+		backgrounds: { global, chat },
+	});
+}
+
 export function registerExpressionCommands() {
+	SlashCommandParser.addCommandObject(
+		SlashCommand.fromProps({
+			name: "prome-list-assets",
+			aliases: ["list-prome-assets"],
+			callback: listAssets,
+			returns:
+				"JSON with expressions keyed by actor ID and global and chat backgrounds",
+			helpString: `(Prome Visual Novel Extension) Lists the current chat's actors, their active sprite folders and expression labels, and the available backgrounds.
+			Each entry in <code>expressions</code> has <code>name</code>, <code>folder</code>, and <code>labels</code>.
+			<code>backgrounds.global</code> contains filenames, and <code>backgrounds.chat</code> contains chat-specific paths.`,
+		}),
+	);
 	SlashCommandParser.addCommandObject(
 		SlashCommand.fromProps({
 			name: "update-layers",

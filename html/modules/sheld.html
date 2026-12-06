@@ -17,5 +17,25 @@
             <input id="prome-sheld-last_mes" type="checkbox" />
             <span data-i18n="Traditional VN Mode">Traditional VN Mode</span>
         </label>
+        <div class="flex-container flexFlowColumn">
+            <label for="prome-sheld-height" data-i18n="Chat panel height (%)">Chat panel height (%)</label>
+            <small data-i18n="Percentage of the visible window. Set to 0 to use the default height.">Percentage of the visible window. Set to 0 to use the default height.</small>
+            <input id="prome-sheld-height" class="text_pole" type="number" min="0" max="100" step="1" />
+        </div>
+
+        <label class="checkbox_label" for="prome-limit-quick-replies">
+            <input id="prome-limit-quick-replies" type="checkbox" aria-controls="prome-quick-reply-settings" />
+            <span data-i18n="Limit inline Quick Reply rows">Limit inline Quick Reply rows</span>
+        </label>
+        <div id="prome-quick-reply-settings" hidden>
+            <div class="flex-container flexFlowColumn">
+                <label for="prome-quick-reply-rows" data-i18n="Maximum rows">Maximum rows</label>
+                <input id="prome-quick-reply-rows" class="text_pole" type="number" min="1" max="6" step="1" />
+                <label for="prome-quick-reply-compact-rows" data-i18n="Maximum rows in a short window">Maximum rows in a short window</label>
+                <input id="prome-quick-reply-compact-rows" class="text_pole" type="number" min="1" max="6" step="1" />
+                <label for="prome-quick-reply-compact-height" data-i18n="Use the short-window limit at or below this height (px)">Use the short-window limit at or below this height (px)</label>
+                <input id="prome-quick-reply-compact-height" class="text_pole" type="number" min="100" max="3000" step="1" />
+            </div>
+        </div>
     </div>
 </details>
