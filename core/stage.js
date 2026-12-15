@@ -3,6 +3,7 @@ let previousSpeakerId = null;
 let currentSpeakerId = null;
 let shakingActorId = null;
 const pendingSprites = new WeakMap();
+let stageResizeObserver = null;
 let resizeTimeout = null;
 
 function onStageResize() {
@@ -86,6 +87,9 @@ export function mountStage(parent) {
 	stage.id = "prome-stage";
 	$(parent).append(stage);
 
+	stageResizeObserver = new ResizeObserver(onStageResize);
+	stageResizeObserver.observe(stage);
+	// Sprite sizing also depends on the viewport when the stage has fixed bounds.
 	window.addEventListener("resize", onStageResize);
 }
 
@@ -264,6 +268,8 @@ export function setShakingActor(actorId) {
 export function unmountStage() {
 	if (!stage) return; // Stage is not mounted
 
+	stageResizeObserver.disconnect();
+	stageResizeObserver = null;
 	window.removeEventListener("resize", onStageResize);
 	clearTimeout(resizeTimeout);
 	previousSpeakerId = null;

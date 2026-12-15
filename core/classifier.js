@@ -1,4 +1,5 @@
 import {
+	amount_gen,
 	extractMessageFromData,
 	getGenerateUrl,
 	getRequestHeaders,
@@ -146,15 +147,27 @@ function getOutputConstraint(api, textType, labels, structured) {
 
 async function requestClassification(messages, labels, structured, profileId) {
 	const context = getContext();
+	const textResponseLimit = getResponseLimit(amount_gen);
+	const chatResponseLimit = getResponseLimit(oai_settings.openai_max_tokens);
+
 	if (profileId) {
 		const profile = ConnectionManagerRequestService.getProfile(profileId);
 		const { selected: api, type } =
 			ConnectionManagerRequestService.validateProfile(profile);
 		const constraint = getOutputConstraint(api, type, labels, structured);
+
+		const preset = profile.preset
+			? context.getPresetManager(api)?.getCompletionPresetByName(profile.preset)
+			: undefined;
+		const maxTokens =
+			api === "openai"
+				? getResponseLimit(preset?.openai_max_tokens, chatResponseLimit)
+				: getResponseLimit(preset?.genamt, textResponseLimit);
+
 		const response = await ConnectionManagerRequestService.sendRequest(
 			profileId,
 			messages,
-			MAX_RESPONSE_TOKENS,
+			maxTokens,
 			{ stream: false, includePreset: false },
 			{ include_reasoning: false, ...constraint },
 		);
@@ -171,7 +184,7 @@ async function requestClassification(messages, labels, structured, profileId) {
 	if (api === "openai") {
 		const settings = {
 			...oai_settings,
-			openai_max_tokens: MAX_RESPONSE_TOKENS,
+			openai_max_tokens: chatResponseLimit,
 			show_thoughts: false,
 			reasoning_effort: "min",
 			bias_preset_selected: "",
@@ -211,7 +224,7 @@ async function requestClassification(messages, labels, structured, profileId) {
 			settings,
 			null,
 			prompt,
-			MAX_RESPONSE_TOKENS,
+			textResponseLimit,
 		);
 		const response = await context.TextCompletionService.processRequest({
 			...payload,
@@ -228,7 +241,7 @@ async function requestClassification(messages, labels, structured, profileId) {
 		const payload = getKoboldGenerationData(
 			prompt,
 			kai_settings,
-			MAX_RESPONSE_TOKENS,
+			textResponseLimit,
 			context.maxContext,
 			false,
 			"quiet",
@@ -250,6 +263,11 @@ async function requestClassification(messages, labels, structured, profileId) {
 	throw new Error(
 		"Main API classification is unavailable for this connection.",
 	);
+}
+
+function getResponseLimit(value, fallback = MAX_RESPONSE_TOKENS) {
+	const tokens = Number(value);
+	return Number.isInteger(tokens) && tokens > 0 ? tokens : fallback;
 }
 
 function parseLabel(content, labels, structured) {
