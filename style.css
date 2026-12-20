@@ -89,7 +89,17 @@ body.prome-vn-active :is(#expression-wrapper, #visual-novel-wrapper) {
 body.prome-vn-active #sheld {
 	top: auto;
 	bottom: 0;
-	height: 40dvh;
+	height: var(--prome-sheld-height, 40dvh);
+}
+
+body.prome-vn-active.prome-limit-quick-replies #send_form > #qr--bar {
+	box-sizing: border-box;
+	align-items: flex-start;
+	min-height: 0;
+	max-height: var(--prome-quick-reply-height, none);
+	overflow-y: auto;
+	overscroll-behavior-y: contain;
+	scrollbar-gutter: stable;
 }
 
 #prome_wand_container {
@@ -227,13 +237,34 @@ body.hLetterBox .prome-letterbox-bar-2 {
 
 /* Keep the composer above the bottom bar, including in ST's mobile VN mode. */
 body.prome-vn-active.hLetterBox #sheld {
-	top: auto;
-	bottom: var(--prome-letterbox-size) !important;
+	--prome-sheld-letterbox-offset: var(--prome-letterbox-size);
 	max-height: calc(
 		100dvh -
 		var(--prome-letterbox-size) -
 		var(--topBarBlockSize, 0px)
 	);
+}
+
+body.prome-vn-active #sheld.prome-custom-sheld-height {
+	--prome-sheld-max-height: max(
+		0px,
+		calc(
+			var(--prome-sheld-viewport-height) -
+			var(--topBarBlockSize, 0px) -
+			var(--prome-sheld-letterbox-offset, 0px)
+		)
+	);
+	min-height: min(100px, var(--prome-sheld-max-height));
+	max-height: var(--prome-sheld-max-height);
+}
+
+body.prome-vn-active.hLetterBox #sheld,
+body.prome-vn-active:not(.movingUI) #sheld.prome-custom-sheld-height {
+	top: auto;
+	bottom: calc(
+		var(--prome-sheld-letterbox-offset, 0px) +
+		var(--prome-sheld-viewport-offset, 0px)
+	) !important;
 }
 
 body.vLetterBox .prome-letterbox-bar {
